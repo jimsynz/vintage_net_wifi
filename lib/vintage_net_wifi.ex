@@ -11,6 +11,7 @@
 # SPDX-FileCopyrightText: 2026 Cocoa Xu
 # SPDX-FileCopyrightText: 2026 Eliel A. Gordon
 # SPDX-FileCopyrightText: 2026 Isaac Yonemoto
+# SPDX-FileCopyrightText: 2026 James Harton
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -130,7 +131,8 @@ defmodule VintageNetWiFi do
     :wpa_supplicant_conf_path,
     :wps,
     :wps_cred_processing,
-    :tx_power
+    :tx_power,
+    :power_save
   ]
 
   @mesh_param_keys [:mesh_hwmp_rootmode, :mesh_gate_announcements]
@@ -140,6 +142,7 @@ defmodule VintageNetWiFi do
     config
     |> normalize_wifi()
     |> normalize_tx_power()
+    |> normalize_power_save()
     |> normalize_mac_address()
     |> IPv4Config.normalize()
     |> DhcpdConfig.normalize()
@@ -173,6 +176,19 @@ defmodule VintageNetWiFi do
   defp assert_tx_power(other) do
     raise ArgumentError,
           "Invalid tx_power #{inspect(other)}. Specify :auto, {:limit, dbm}, or {:fixed, dbm}"
+  end
+
+  defp normalize_power_save(%{vintage_net_wifi: %{power_save: power_save}} = config) do
+    assert_power_save(power_save)
+    config
+  end
+
+  defp normalize_power_save(config), do: config
+
+  defp assert_power_save(setting) when is_boolean(setting), do: :ok
+
+  defp assert_power_save(other) do
+    raise ArgumentError, "Invalid power_save #{inspect(other)}. Specify true or false"
   end
 
   defp mfargs?({m, f, a}) when is_atom(m) and is_atom(f) and is_list(a), do: true
@@ -463,6 +479,7 @@ defmodule VintageNetWiFi do
     |> DhcpdConfig.add_config(normalized_config, opts)
     |> DnsdConfig.add_config(normalized_config, opts)
     |> add_tx_power_config(normalized_config)
+    |> add_power_save_config(normalized_config)
   end
 
   defp add_tx_power_config(raw_config, %{vintage_net_wifi: %{tx_power: {_type, _dbm} = setting}}) do
@@ -487,6 +504,27 @@ defmodule VintageNetWiFi do
 
   defp run_tx_power(ifname, setting) do
     case System.cmd(tx_power_path(), [ifname | tx_power_args(setting)], stderr_to_stdout: true) do
+      {_output, 0} -> :ok
+      {output, _nonzero} -> {:error, String.trim(output)}
+    end
+  end
+
+  defp add_power_save_config(raw_config, %{vintage_net_wifi: %{power_save: setting}}) do
+    %{raw_config | up_cmds: raw_config.up_cmds ++ [power_save_cmd(raw_config.ifname, setting)]}
+  end
+
+  defp add_power_save_config(raw_config, _config), do: raw_config
+
+  defp power_save_cmd(ifname, setting),
+    do: {:run_ignore_errors, power_save_path(), [ifname, power_save_arg(setting)]}
+
+  defp power_save_path(), do: Application.app_dir(:vintage_net_wifi, ["priv", "power_save"])
+
+  defp power_save_arg(true), do: "on"
+  defp power_save_arg(false), do: "off"
+
+  defp run_power_save(ifname, setting) do
+    case System.cmd(power_save_path(), [ifname, power_save_arg(setting)], stderr_to_stdout: true) do
       {_output, 0} -> :ok
       {output, _nonzero} -> {:error, String.trim(output)}
     end
@@ -546,6 +584,11 @@ defmodule VintageNetWiFi do
   def ioctl(ifname, :tx_power, [setting]) do
     assert_tx_power(setting)
     run_tx_power(ifname, setting)
+  end
+
+  def ioctl(ifname, :power_save, [setting]) do
+    assert_power_save(setting)
+    run_power_save(ifname, setting)
   end
 
   def ioctl(_ifname, _command, _args) do

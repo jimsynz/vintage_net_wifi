@@ -9,6 +9,7 @@
   SPDX-FileCopyrightText: 2024 Ray Chang
   SPDX-FileCopyrightText: 2026 Bryan Leong
   SPDX-FileCopyrightText: 2026 Cocoa Xu
+  SPDX-FileCopyrightText: 2026 James Harton
   SPDX-License-Identifier: CC-BY-4.0
 -->
 
@@ -131,6 +132,10 @@ The `:vintage_net_wifi` key has the following common fields:
   `{:limit, dbm}` caps it, and `{:fixed, dbm}` asks the driver to use exactly
   that level. Drivers differ: most treat both as a cap within regulatory
   limits, some only support one of them, and most only accept whole dBm
+* `:power_save` - `true` or `false` to turn the driver's power save mode on or
+  off. Power save lets the radio sleep between beacons, which can delay
+  incoming traffic. When unset, the driver's setting is left alone. Some
+  drivers, such as `brcmfmac` on Raspberry Pis, enable power save by default
 * `:sae_pwe` - How the SAE password element is derived for WPA3 networks. See
   the Debugging section if a WPA3 network rejects authentication.
   * 0:  Hunting-and-pecking only (default)
@@ -562,6 +567,19 @@ VintageNet.ioctl("wlan0", :tx_power, [:auto])
 ```
 
 The `:tx_power` setting is applied again when the interface is reconfigured.
+
+## Power save
+
+To turn power save off or on at runtime, run:
+
+```elixir
+VintageNet.ioctl("wlan0", :power_save, [false])
+VintageNet.ioctl("wlan0", :power_save, [true])
+```
+
+The `:power_save` setting is applied again when the interface is reconfigured.
+Removing `:power_save` from the configuration does not restore the driver's
+default. Set it explicitly, or reboot.
 
 ## Debugging
 

@@ -7,6 +7,7 @@
 # SPDX-FileCopyrightText: 2026 Bryan Leong
 # SPDX-FileCopyrightText: 2026 Cocoa Xu
 # SPDX-FileCopyrightText: 2026 Eliel A. Gordon
+# SPDX-FileCopyrightText: 2026 James Harton
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -2889,6 +2890,61 @@ defmodule VintageNetWiFiTest do
       VintageNetWiFi.normalize(%{
         type: VintageNetWiFi,
         vintage_net_wifi: %{tx_power: 3, networks: []}
+      })
+    end
+  end
+
+  test "power_save false turns off power save" do
+    input = %{
+      type: VintageNetWiFi,
+      vintage_net_wifi: %{power_save: false, networks: [%{ssid: "guest", key_mgmt: :none}]},
+      ipv4: %{method: :dhcp},
+      hostname: "unit_test"
+    }
+
+    raw_config = VintageNetWiFi.to_raw_config("wlan0", input, default_opts())
+    power_save = Application.app_dir(:vintage_net_wifi, ["priv", "power_save"])
+
+    assert List.last(raw_config.up_cmds) == {:run_ignore_errors, power_save, ["wlan0", "off"]}
+    refute Enum.any?(raw_config.down_cmds, &match?({_, ^power_save, _}, &1))
+
+    [{_path, contents}] = raw_config.files
+    refute contents =~ "power_save"
+  end
+
+  test "power_save true turns on power save" do
+    input = %{
+      type: VintageNetWiFi,
+      vintage_net_wifi: %{power_save: true, networks: [%{ssid: "guest", key_mgmt: :none}]},
+      ipv4: %{method: :dhcp},
+      hostname: "unit_test"
+    }
+
+    raw_config = VintageNetWiFi.to_raw_config("wlan0", input, default_opts())
+    power_save = Application.app_dir(:vintage_net_wifi, ["priv", "power_save"])
+
+    assert List.last(raw_config.up_cmds) == {:run_ignore_errors, power_save, ["wlan0", "on"]}
+  end
+
+  test "power_save is left alone when unset" do
+    input = %{
+      type: VintageNetWiFi,
+      vintage_net_wifi: %{networks: [%{ssid: "guest", key_mgmt: :none}]},
+      ipv4: %{method: :dhcp},
+      hostname: "unit_test"
+    }
+
+    raw_config = VintageNetWiFi.to_raw_config("wlan0", input, default_opts())
+    power_save = Application.app_dir(:vintage_net_wifi, ["priv", "power_save"])
+
+    refute Enum.any?(raw_config.up_cmds, &match?({_, ^power_save, _}, &1))
+  end
+
+  test "power_save raises when the setting is not a boolean" do
+    assert_raise ArgumentError, ~r/Invalid power_save/, fn ->
+      VintageNetWiFi.normalize(%{
+        type: VintageNetWiFi,
+        vintage_net_wifi: %{power_save: :off, networks: []}
       })
     end
   end
